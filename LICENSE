@@ -1,3 +1,16 @@
 Copyright (c) 2026 themhtechnologies. All rights reserved.
 
-No licence is granted to this software or its source code except as the owner may grant in writing.
+No licence is granted to this software or its source code except the limited permission below, or as the owner may
+otherwise grant in writing.
+
+Limited permission. While a SnapBuild account holds a plan that includes phone apps, its holder, and the people that
+account lets build, may run the reusable workflow in this repository, unchanged, from a repository SnapBuild has connected
+to one of the account's apps, to build that app. The permission covers nothing else: no changing, redistributing or hosting
+a copy of this software, no removing or going around the plan check, and no use except through SnapBuild. It ends when the
+account's plan no longer includes phone apps.
+
+Apps already built with this software stay with the account holder, who may keep installing, publishing and distributing
+them, including the parts of this software inside them, after the permission has ended.
+
+The software is provided as is, without warranty of any kind. To the extent the law allows, the owner is not liable for any
+loss arising from it or its use.

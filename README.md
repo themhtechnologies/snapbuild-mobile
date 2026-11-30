@@ -17,12 +17,16 @@ prompt), the signed release builds, and the store uploads.
 
 ## Use it
 
-In your repository (the one SnapBuild's connector made, or your own), add a `mobile.json` (see `fixtures/example.mobile.json`,
-`schema/mobile.schema.json`) and a workflow:
+Through SnapBuild: connect your GitHub for the app, give SnapBuild the app's store ids, and ask for a build. SnapBuild writes two
+files into your repository, `mobile.json` (see `fixtures/example.mobile.json`, `schema/mobile.schema.json`) and a workflow like this,
+then starts it:
 
 ```yaml
-name: mobile
+name: snapbuild mobile
 on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write              # lets the plan check prove which repository this is
 jobs:
   mobile:
     uses: themhtechnologies/snapbuild-mobile/.github/workflows/build.yml@<tag or full commit>
@@ -30,10 +34,18 @@ jobs:
       platform: both          # ios, android or both
       mode: build             # build = compile only; release = sign and upload
       tools-ref: <the same tag or full commit>
+      service: https://deploy.snapbuild.dev
     secrets: inherit
 ```
 
 **Pin both to the same tag or full commit, and read what you pin.** This workflow runs with your signing keys.
+
+### The plan check
+
+Before it builds, the workflow asks SnapBuild whether your plan includes phone apps. It sends GitHub's own OIDC token for the run,
+which names the repository, and nothing else: no code and no secrets. A repository SnapBuild has not connected, or a plan without
+phone apps, stops there. If SnapBuild cannot be reached, nothing is built: start the run again a little later. Apps you have already
+built keep working whatever your plan is.
 
 ### Secrets (in your repository's Actions secrets; only for `mode: release`)
 
@@ -80,4 +92,5 @@ publisher's job and nobody can promise it.
 
 ## Licence
 
-All rights reserved. See `LICENSE`.
+All rights reserved. The source is public so you can read what runs with your keys. You may run it only through SnapBuild, with a plan
+that includes phone apps. See `LICENSE`.

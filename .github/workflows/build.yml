@@ -1,5 +1,6 @@
-# Builds a SnapBuild app's iOS and Android shell. Called from the developer's own repository:
+# Builds a SnapBuild app's iOS and Android shell. Called from the developer's own repository (SnapBuild writes this):
 #
+#   permissions: { contents: read, id-token: write }
 #   jobs:
 #     mobile:
 #       uses: themhtechnologies/snapbuild-mobile/.github/workflows/build.yml@<tag or commit>
@@ -7,8 +8,12 @@
 #       secrets: inherit
 #
 # It reads mobile.json from the calling repository and the generator and plugin from this one (tools-ref). Pin both to the same
-# tag or full commit: this runs with your signing keys, so read what you pin. Nothing here leaves your GitHub account except
-# the upload to App Store Connect and Google Play that you asked for.
+# tag or full commit: this runs with your signing keys, so read what you pin.
+#
+# Before building, the check job asks SnapBuild whether the account's plan includes phone apps (see LICENSE). It sends GitHub's
+# own proof of which repository the run is in (an OIDC token made for that SnapBuild address) and nothing else: no code, no
+# secrets. Apart from that, nothing leaves your GitHub account except the upload to App Store Connect and Google Play that you
+# asked for.
 name: build mobile app
 
 on:
@@ -26,6 +31,10 @@ on:
         description: build (compile only, nothing signed or uploaded) or release (sign and upload to TestFlight and the Play internal track)
         type: string
         default: build
+      service:
+        description: The SnapBuild address asked whether the account's plan includes phone apps
+        type: string
+        default: https://deploy.snapbuild.dev
       tools-repo:
         type: string
         default: themhtechnologies/snapbuild-mobile
@@ -57,6 +66,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Check the inputs
         env:
@@ -65,6 +77,41 @@ jobs:
         run: |
           case "$PLATFORM" in ios|android|both) ;; *) echo "platform must be ios, android or both"; exit 1;; esac
           case "$MODE" in build|release) ;; *) echo "mode must be build or release"; exit 1;; esac
+
+      # Skipped only for this repository's own checks (ci.yml builds the fixtures).
+      - name: Check the SnapBuild plan
+        if: github.repository != 'themhtechnologies/snapbuild-mobile'
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: |
+          case "$SERVICE" in
+            https://deploy.snapbuild.dev|https://deploy-nonprod.snapbuild.dev) ;;
+            *) echo "::error::service must be a SnapBuild address"; exit 1;;
+          esac
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            echo "::error::The calling workflow needs these permissions: contents: read, id-token: write"
+            exit 1
+          fi
+          AUDIENCE="$(jq -rn --arg a "$SERVICE" '$a|@uri')"
+          ANSWER="$RUNNER_TEMP/plan-check.json"
+          for attempt in 1 2 3 4 5; do
+            TOKEN="$(curl -sS --fail --max-time 30 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r '.value // empty')" || TOKEN=""
+            CODE=000
+            if [ -n "$TOKEN" ]; then
+              echo "::add-mask::$TOKEN"
+              CODE="$(curl -sS --max-time 30 -o "$ANSWER" -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" "$SERVICE/mobile/check")" || CODE=000
+            fi
+            case "$CODE" in
+              200) echo "The account's plan includes phone apps."; exit 0;;
+              401|403) echo "::error::$(jq -r '.why // "SnapBuild refused this build."' "$ANSWER")"; exit 1;;
+            esac
+            if [ "$attempt" -lt 5 ]; then
+              echo "SnapBuild did not answer ($CODE). Trying again in $((attempt * 20)) seconds."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::SnapBuild could not be reached, so nothing was built. Start the build again in a few minutes."
+          exit 1
 
   android:
     needs: check

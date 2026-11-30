@@ -27,6 +27,7 @@ jobs:
 
   android:
     uses: ./.github/workflows/build.yml
+    permissions: { contents: read, id-token: write } # build.yml asks for it; its plan check is skipped here
     with:
       config: fixtures/example.mobile.json
       platform: android
@@ -35,6 +36,7 @@ jobs:
 
   ios-build:
     uses: ./.github/workflows/build.yml
+    permissions: { contents: read, id-token: write }
     with:
       config: fixtures/example.mobile.json
       platform: ios
