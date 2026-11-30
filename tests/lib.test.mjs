@@ -30,6 +30,7 @@ test("validate: the address is https, the app's own origin, with nothing hidden 
   assert.throws(() => validate({ ...good, url: "http://127.0.0.1:8787" }, "ios"), /url:/);
   assert.throws(() => validate({ ...good, url: "http://app.example.com" }, "ios", { insecure: true }), /url:/);
   assert.equal(validate({ ...good, url: "http://127.0.0.1:8787" }, "ios", { insecure: true }).http, true);
+  assert.equal(validate({ ...good, url: "http://10.0.2.2:8787" }, "android", { insecure: true }).http, true); // the Android emulator's host
 });
 
 test("validate: a release needs the Apple team id; a build does not", () => {

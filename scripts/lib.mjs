@@ -21,7 +21,8 @@ export function validate(cfg, platform, { release = false, insecure = false } = 
     bad.push("url: not a web address");
   }
   if (url) {
-    const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+    // 10.0.2.2 is how the Android emulator reaches the machine it runs on.
+    const local = url.hostname === "127.0.0.1" || url.hostname === "localhost" || url.hostname === "10.0.2.2";
     if (url.protocol !== "https:" && !(insecure && url.protocol === "http:" && local)) bad.push("url: must be https (http only for a local test with --insecure-http)");
     if (url.username || url.password) bad.push("url: no credentials");
     if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) bad.push("url: the app's address only (https://host), no path, query or fragment");
