@@ -1,0 +1,9 @@
+{
+  "name": "Acme Notes",
+  "url": "https://app-notes.acme.workers.dev",
+  "ios": { "bundle_id": "com.acme.notes", "team_id": "ABCDE12345" },
+  "android": { "package": "com.acme.notes" },
+  "version": "1.0.0",
+  "build": 1,
+  "color": "#ffffff"
+}

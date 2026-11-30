@@ -1,0 +1,63 @@
+# This repository's own checks. Manual, on pull requests, and on pushes to claude/* branches. Nothing here signs or uploads anything.
+name: ci
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: ["claude/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests (pure functions)
+        run: node --test tests/lib.test.mjs
+      - name: Generate both platforms from the example config (real Capacitor templates, patched)
+        run: GEN_INTEGRATION=1 node --test tests/generate.integration.test.mjs
+
+  android:
+    uses: ./.github/workflows/build.yml
+    with:
+      config: fixtures/example.mobile.json
+      platform: android
+      mode: build
+      tools-ref: ${{ github.sha }}
+
+  ios-build:
+    uses: ./.github/workflows/build.yml
+    with:
+      config: fixtures/example.mobile.json
+      platform: ios
+      mode: build
+      tools-ref: ${{ github.sha }}
+
+  ios-smoke:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Simulator smoke test (plugin registered, sign-in navigation caught)
+        run: ./ci/ios-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-smoke
+          path: |
+            server.log
+            smoke.png
+          if-no-files-found: ignore
+          retention-days: 7

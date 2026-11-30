@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "mobile.json",
+  "description": "What the build needs to make an app's iOS and Android shell. scripts/lib.mjs checks the same rules (and a few more) at build time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "url"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 30, "pattern": "^[^<>&\"\\u0000-\\u001f]+$", "description": "The app's name on the phone and in the sign-in prompt." },
+    "url": { "type": "string", "pattern": "^https://[^/\\s@]+/?$", "description": "The deployed app's address, https://host, no path." },
+    "ios": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bundle_id"],
+      "properties": {
+        "bundle_id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]*(\\.[A-Za-z][A-Za-z0-9-]*)+$" },
+        "team_id": { "type": "string", "pattern": "^[A-Z0-9]{10}$", "description": "The Apple Developer team id. Needed for a release." }
+      }
+    },
+    "android": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package"],
+      "properties": {
+        "package": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$" }
+      }
+    },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "default": "1.0.0" },
+    "build": { "type": "integer", "minimum": 1, "default": 1, "description": "Goes up with every upload to a store." },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Icon background." },
+    "icon": { "type": "string", "pattern": "^[\\w./-]+\\.png$", "description": "A 1024 by 1024 png in the repository." }
+  }
+}

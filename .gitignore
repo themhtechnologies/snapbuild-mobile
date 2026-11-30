@@ -1,0 +1,7 @@
+node_modules/
+work-*/
+server.log
+smoke.png
+*.p8
+*.keystore
+*.jks

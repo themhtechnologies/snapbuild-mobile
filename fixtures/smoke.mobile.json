@@ -1,0 +1,8 @@
+{
+  "name": "Smoke",
+  "url": "http://127.0.0.1:8787",
+  "ios": { "bundle_id": "dev.snapbuild.smoke", "team_id": "ABCDE12345" },
+  "android": { "package": "dev.snapbuild.smoke" },
+  "version": "0.0.1",
+  "build": 1
+}

@@ -1,0 +1,28 @@
+{
+  "name": "@snapbuild/native-auth",
+  "version": "0.1.0",
+  "description": "Sign in through the phone's own browser and hand the session to the app's web view (SnapBuild mobile shell).",
+  "private": true,
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "ios/Sources",
+    "Package.swift",
+    "SnapbuildNativeAuth.podspec",
+    "types/",
+    "LICENSE"
+  ],
+  "types": "types/index.d.ts",
+  "license": "SEE LICENSE IN LICENSE",
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
+}

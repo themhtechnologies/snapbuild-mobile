@@ -1,0 +1,201 @@
+# Builds a SnapBuild app's iOS and Android shell. Called from the developer's own repository:
+#
+#   jobs:
+#     mobile:
+#       uses: themhtechnologies/snapbuild-mobile/.github/workflows/build.yml@<tag or commit>
+#       with: { platform: both, mode: release, tools-ref: <the same tag or commit> }
+#       secrets: inherit
+#
+# It reads mobile.json from the calling repository and the generator and plugin from this one (tools-ref). Pin both to the same
+# tag or full commit: this runs with your signing keys, so read what you pin. Nothing here leaves your GitHub account except
+# the upload to App Store Connect and Google Play that you asked for.
+name: build mobile app
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to mobile.json in the calling repository
+        type: string
+        default: mobile.json
+      platform:
+        description: ios, android or both
+        type: string
+        default: both
+      mode:
+        description: build (compile only, nothing signed or uploaded) or release (sign and upload to TestFlight and the Play internal track)
+        type: string
+        default: build
+      tools-repo:
+        type: string
+        default: themhtechnologies/snapbuild-mobile
+      tools-ref:
+        description: Tag or commit of this repository to take the generator and plugin from; pin it
+        type: string
+        default: main
+    secrets:
+      ASC_KEY_ID:
+        required: false
+      ASC_ISSUER_ID:
+        required: false
+      ASC_KEY_P8:
+        required: false
+      ANDROID_KEYSTORE_B64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the inputs
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          case "$PLATFORM" in ios|android|both) ;; *) echo "platform must be ios, android or both"; exit 1;; esac
+          case "$MODE" in build|release) ;; *) echo "mode must be build or release"; exit 1;; esac
+
+  android:
+    needs: check
+    if: inputs.platform == 'android' || inputs.platform == 'both'
+    runs-on: ubuntu-latest
+    env:
+      CONFIG: ${{ inputs.config }}
+      MODE: ${{ inputs.mode }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tools-repo }}
+          ref: ${{ inputs.tools-ref }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Generate the Android project
+        run: |
+          FLAG=""
+          [ "$MODE" = "release" ] && FLAG="--release"
+          node tools/scripts/generate.mjs --config "app/$CONFIG" --platform android --out work-android $FLAG
+      - name: Build (debug, unsigned)
+        if: inputs.mode == 'build'
+        working-directory: work-android/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Put the signing key in place
+        if: inputs.mode == 'release'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "ANDROID_KEYSTORE_B64 is not set"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - name: Build (release bundle)
+        if: inputs.mode == 'release'
+        working-directory: work-android/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundleRelease
+      - name: Read the package name
+        if: inputs.mode == 'release'
+        run: echo "PACKAGE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).android.package)' "app/$CONFIG")" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ inputs.mode }}
+          path: |
+            work-android/android/app/build/outputs/apk/debug/*.apk
+            work-android/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload to the Google Play internal track
+        if: inputs.mode == 'release' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.PACKAGE }}
+          releaseFiles: work-android/android/app/build/outputs/bundle/release/*.aab
+          track: internal
+          status: completed
+
+  ios:
+    needs: check
+    if: inputs.platform == 'ios' || inputs.platform == 'both'
+    runs-on: macos-15
+    env:
+      CONFIG: ${{ inputs.config }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.tools-repo }}
+          ref: ${{ inputs.tools-ref }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate the iOS project
+        run: |
+          FLAG=""
+          [ "$MODE" = "release" ] && FLAG="--release"
+          node tools/scripts/generate.mjs --config "app/$CONFIG" --platform ios --out work-ios $FLAG
+      - name: Build for the Simulator (unsigned)
+        if: inputs.mode == 'build'
+        run: |
+          xcodebuild -project work-ios/ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tail -30
+      - name: Archive, sign and upload to TestFlight
+        if: inputs.mode == 'release'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do [ -n "${!v}" ] || { echo "$v is not set"; exit 1; }; done
+          KEY="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          chmod 600 "$KEY"
+          TEAM="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).ios.team_id)' "app/$CONFIG")"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild archive -project work-ios/ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" "${AUTH[@]}" | tail -30
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" "${AUTH[@]}" | tail -30
+      - name: Remove the App Store Connect key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

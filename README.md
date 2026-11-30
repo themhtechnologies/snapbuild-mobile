@@ -1,0 +1,83 @@
+# snapbuild-mobile
+
+The build for the iOS and Android apps of a [SnapBuild](https://snapbuild.dev) app. It runs in **your** GitHub account, with **your**
+store accounts, and it holds no app code and no secrets.
+
+An app made with SnapBuild is a web app on its own address. The phone app is a thin native shell (a [Capacitor](https://capacitorjs.com)
+project) whose web view loads that address, plus one plugin that signs people in through the phone's own browser, so Google sign-in works
+and nobody is asked to type a password into a web view. This repository makes that shell, builds it, and uploads it to TestFlight and the
+Google Play internal track. You finish the store listing and press Submit for Review yourself.
+
+## Status
+
+Early. What runs in CI today, on GitHub's runners: the generator against the real Capacitor templates, an Android debug build, an
+iOS Simulator build, and a Simulator smoke test (the plugin is registered in the web view, and the app's sign-in navigation is caught
+and starts a native sign-in). **Not yet run on a device:** the full sign-in return (needs a real, associated domain and a person at the system
+prompt), the signed release builds, and the store uploads.
+
+## Use it
+
+In your repository (the one SnapBuild's connector made, or your own), add a `mobile.json` (see `fixtures/example.mobile.json`,
+`schema/mobile.schema.json`) and a workflow:
+
+```yaml
+name: mobile
+on: workflow_dispatch
+jobs:
+  mobile:
+    uses: themhtechnologies/snapbuild-mobile/.github/workflows/build.yml@<tag or full commit>
+    with:
+      platform: both          # ios, android or both
+      mode: build             # build = compile only; release = sign and upload
+      tools-ref: <the same tag or full commit>
+    secrets: inherit
+```
+
+**Pin both to the same tag or full commit, and read what you pin.** This workflow runs with your signing keys.
+
+### Secrets (in your repository's Actions secrets; only for `mode: release`)
+
+| Secret | What |
+|---|---|
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | An App Store Connect API key (App Manager access) |
+| `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Your Android upload keystore |
+| `PLAY_SERVICE_ACCOUNT_JSON` | A Google Play service account (the first release of a new app has to be created in the Play Console by hand) |
+
+Nothing is written to a file in the repository, and the workflow removes the App Store Connect key when it ends.
+
+## What the app needs from the server
+
+The app's deploy config lists the same ids under `mobile:` (see the SnapBuild docs). The server then serves
+`/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` for your address, and the sign-in endpoints under `/auth/native/`.
+Without them the phone cannot hand the sign-in back to the app.
+
+## What is in here
+
+| Path | What |
+|---|---|
+| `scripts/generate.mjs`, `scripts/lib.mjs` | `mobile.json` to a Capacitor project for one platform, with the patches (iOS 17.4, ids, version, associated domains, App Link, signing from the environment) |
+| `plugins/native-auth/` | The Capacitor plugin: Swift (`ASWebAuthenticationSession`, https callback) and Java (Custom Tabs, App Links) |
+| `.github/workflows/build.yml` | The reusable workflow |
+| `.github/workflows/ci.yml`, `ci/` | This repository's own checks, including the Simulator smoke test |
+| `tests/` | Unit tests for the generator, and an integration test that runs it for real |
+
+## How the sign-in works, briefly
+
+1. The web view heads for the app's `/auth/login` (a signed-out visit ends there). The plugin catches that navigation.
+2. The system browser opens the app's sign-in with a one-way challenge. The person signs in (Google, WorkOS, whatever the app uses).
+3. The server asks "Sign in to *app* as *you*?" and, on Continue, returns to an `https` address that only this app can receive (verified through
+   the associated-domain files).
+4. The plugin trades the one-use code (and the secret it kept) for the app's own session cookie and puts it in the web view.
+
+Nothing here is secret: the safety is in the server's checks (single use, 60 seconds, the secret, same origin, a verified return address),
+not in hiding how it works.
+
+## Store review
+
+Apple's guideline 4.2 can reject an app that is only a web page. A shell like this one may need real native value to be accepted (push, sharing,
+an offline screen, and so on), and guideline 4.8 can ask for a privacy-preserving sign-in option beside Google. Passing review is the
+publisher's job and nobody can promise it.
+
+## Licence
+
+All rights reserved. See `LICENSE`.
