@@ -40,6 +40,15 @@ jobs:
 
 **Pin both to the same tag or full commit, and read what you pin.** This workflow runs with your signing keys.
 
+### What a pinned commit fixes
+
+Fixed by the commit: this workflow and the generator, every outside GitHub Action (each by full commit), and every npm library the
+shell installs (committed lockfiles with checksums, installed with `npm ci` and no install scripts). Capacitor's template then
+names the Gradle version and the Swift package version.
+
+Not fixed: GitHub's runner images (operating system, Xcode, Android SDK), the latest Node 22 and Java 21 releases, and the Gradle
+and Maven downloads, which are asked for by version number with no checksum kept here.
+
 ### The plan check
 
 Before it builds, the workflow asks SnapBuild whether your plan includes phone apps. It sends GitHub's own OIDC token for the run,
@@ -68,10 +77,17 @@ Without them the phone cannot hand the sign-in back to the app.
 | Path | What |
 |---|---|
 | `scripts/generate.mjs`, `scripts/lib.mjs` | `mobile.json` to a Capacitor project for one platform, with the patches (iOS 17.4, ids, version, associated domains, App Link, signing from the environment) |
+| `shell/base/`, `shell/icons/` | The libraries a generated project installs, with their lockfiles (`icons` adds the icon maker, used when `mobile.json` names an icon) |
 | `plugins/native-auth/` | The Capacitor plugin: Swift (`ASWebAuthenticationSession`, https callback) and Java (Custom Tabs, App Links) |
 | `.github/workflows/build.yml` | The reusable workflow |
 | `.github/workflows/ci.yml`, `ci/` | This repository's own checks, including the Simulator smoke test |
 | `tests/` | Unit tests for the generator, and an integration test that runs it for real |
+
+## Changing a library
+
+Copy `shell/<base or icons>/package.json` and `plugins/native-auth` (as `plugins/native-auth`) into an empty folder, change the
+version there, run `npm install --package-lock-only`, and copy `package.json` and `package-lock.json` back. Do both folders for a
+Capacitor change, and the same after changing the plugin's `package.json`. Then `npm test` and `npm run test:integration`.
 
 ## How the sign-in works, briefly
 

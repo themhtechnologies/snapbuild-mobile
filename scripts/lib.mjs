@@ -1,7 +1,6 @@
 // The pure parts of the generator: checking mobile.json and patching the files Capacitor generates. No file or network access,
 // so tests/ can run them anywhere. scripts/generate.mjs does the work around them.
 
-export const CAPACITOR_VERSION = "8.6.3";
 export const IOS_MIN = "17.4";
 
 const BUNDLE = /^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z][A-Za-z0-9-]*)+$/;

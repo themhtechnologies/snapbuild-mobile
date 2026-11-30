@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { CAPACITOR_VERSION, capacitorConfig, iosEntitlements, offlinePage, patchAndroidManifest, patchAppGradle, patchInfoPlist, patchPbxproj, validate } from "./lib.mjs";
+import { capacitorConfig, iosEntitlements, offlinePage, patchAndroidManifest, patchAppGradle, patchInfoPlist, patchPbxproj, validate } from "./lib.mjs";
 
 const TOOLS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -27,29 +27,15 @@ export function generate({ config, platform, out, release = false, devScheme, in
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, "www"), { recursive: true });
   cpSync(join(TOOLS, "plugins", "native-auth"), join(dir, "plugins", "native-auth"), { recursive: true });
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify(
-      {
-        name: "snapbuild-mobile-shell",
-        private: true,
-        version: v.version,
-        dependencies: {
-          "@capacitor/core": CAPACITOR_VERSION,
-          "@capacitor/cli": CAPACITOR_VERSION,
-          [`@capacitor/${platform}`]: CAPACITOR_VERSION,
-          "@snapbuild/native-auth": "file:plugins/native-auth",
-          ...(v.icon ? { "@capacitor/assets": "4.0.0" } : {}),
-        },
-      },
-      null,
-      2,
-    ),
-  );
+  // The libraries come from a committed lockfile (shell/): every one at an exact version with its checksum, so the commit a
+  // build is pinned to also fixes what is installed. `npm ci` fails rather than resolve anything new.
+  const shell = join(TOOLS, "shell", v.icon ? "icons" : "base");
+  for (const f of ["package.json", "package-lock.json"]) cpSync(join(shell, f), join(dir, f));
   writeFileSync(join(dir, "capacitor.config.json"), JSON.stringify(capacitorConfig(v, { devScheme }), null, 2));
   writeFileSync(join(dir, "www", "index.html"), offlinePage(v.name));
-  run("npm", ["install", "--no-audit", "--no-fund", "--loglevel=error"], dir);
-  run("npx", ["cap", "add", platform], dir);
+  run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"], dir);
+  // --no: run what was installed, never fetch a missing command.
+  run("npx", ["--no", "--", "cap", "add", platform], dir);
 
   if (platform === "ios") {
     const app = join(dir, "ios", "App");
@@ -67,7 +53,7 @@ export function generate({ config, platform, out, release = false, devScheme, in
     if (!existsSync(src)) throw new Error(`icon not found: ${v.icon}`);
     mkdirSync(join(dir, "assets"), { recursive: true });
     for (const n of ["icon-only.png", "icon-foreground.png"]) cpSync(src, join(dir, "assets", n));
-    run("npx", ["capacitor-assets", "generate", `--${platform}`, "--iconBackgroundColor", v.color ?? "#ffffff", "--iconBackgroundColorDark", v.color ?? "#ffffff"], dir);
+    run("npx", ["--no", "--", "capacitor-assets", "generate", `--${platform}`, "--iconBackgroundColor", v.color ?? "#ffffff", "--iconBackgroundColorDark", v.color ?? "#ffffff"], dir);
   }
   console.log(`generated ${platform} project for ${v.name} (${v.appId}) at ${dir}`);
   return { dir, ...v };
