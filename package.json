@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/lib.test.mjs tests/pins.test.mjs",
+    "test": "node --test tests/lib.test.mjs tests/pins.test.mjs tests/workflow.test.mjs",
     "test:integration": "GEN_INTEGRATION=1 node --test tests/generate.integration.test.mjs"
   }
 }

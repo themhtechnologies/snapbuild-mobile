@@ -5,21 +5,21 @@ store accounts, and it holds no app code and no secrets.
 
 An app made with SnapBuild is a web app on its own address. The phone app is a thin native shell (a [Capacitor](https://capacitorjs.com)
 project) whose web view loads that address, plus one plugin that signs people in through the phone's own browser, so Google sign-in works
-and nobody is asked to type a password into a web view. This repository makes that shell, builds it, and uploads it to TestFlight and the
-Google Play internal track. You finish the store listing and press Submit for Review yourself.
+and nobody is asked to type a password into a web view. This repository makes that shell and builds it: a **preview** to try on a phone, or
+a **release** uploaded to TestFlight and the Google Play internal track. You finish the store listing and press Submit for Review yourself.
 
 ## Status
 
-Early. What runs in CI today, on GitHub's runners: the generator against the real Capacitor templates, an Android debug build, an
-iOS Simulator build, and a Simulator smoke test (the plugin is registered in the web view, and the app's sign-in navigation is caught
+Early. What runs in CI today, on GitHub's runners: the generator against the real Capacitor templates, an Android debug build, a signed
+Android preview build (with a key made for the run), an iOS Simulator build, and a Simulator smoke test (the plugin is registered in the web view, and the app's sign-in navigation is caught
 and starts a native sign-in). **Not yet run on a device:** the full sign-in return (needs a real, associated domain and a person at the system
-prompt), the signed release builds, and the store uploads.
+prompt), signing with a real key, the iOS signed builds, and the store uploads.
 
 ## Use it
 
 Through SnapBuild: connect your GitHub for the app, give SnapBuild the app's store ids, and ask for a build. SnapBuild writes two
-files into your repository, `mobile.json` (see `fixtures/example.mobile.json`, `schema/mobile.schema.json`) and a workflow like this,
-then starts it:
+files into your repository, the settings (`mobile.json` for a release, `mobile.preview.json` for a preview; see
+`fixtures/example.mobile.json`, `schema/mobile.schema.json`) and a workflow like this one, then starts it:
 
 ```yaml
 name: snapbuild mobile
@@ -32,13 +32,24 @@ jobs:
     uses: themhtechnologies/snapbuild-mobile/.github/workflows/build.yml@<tag or full commit>
     with:
       platform: both          # ios, android or both
-      mode: build             # build = compile only; release = sign and upload
+      mode: preview           # preview, release, or build (compile only)
       tools-ref: <the same tag or full commit>
       service: https://deploy.snapbuild.dev
     secrets: inherit
 ```
 
 **Pin both to the same tag or full commit, and read what you pin.** This workflow runs with your signing keys.
+
+### Modes
+
+| `mode` | Android | iOS |
+|---|---|---|
+| `preview` | A signed, non-debuggable APK on the run, kept 7 days (sign in to GitHub to download the zip) | Signed and uploaded to TestFlight |
+| `release` | A signed bundle, uploaded to the Google Play internal track when the service account is there | Signed and uploaded to TestFlight |
+| `build` | An unsigned debug APK | A Simulator build |
+
+A preview is a separate app on the phone: SnapBuild gives it its own ids (ending `.preview`), its own name and the address of the web
+preview, so it installs beside the released one.
 
 ### What a pinned commit fixes
 
@@ -56,13 +67,13 @@ which names the repository, and nothing else: no code and no secrets. A reposito
 phone apps, stops there. If SnapBuild cannot be reached, nothing is built: start the run again a little later. Apps you have already
 built keep working whatever your plan is.
 
-### Secrets (in your repository's Actions secrets; only for `mode: release`)
+### Secrets (in your repository's Actions secrets; not needed for `mode: build`)
 
 | Secret | What |
 |---|---|
-| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | An App Store Connect API key (App Manager access) |
-| `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Your Android upload keystore |
-| `PLAY_SERVICE_ACCOUNT_JSON` | A Google Play service account (the first release of a new app has to be created in the Play Console by hand) |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | An App Store Connect team API key with Admin access (signing in the build can fail with less) |
+| `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Your Android upload keystore (SnapBuild can make one for you) |
+| `PLAY_SERVICE_ACCOUNT_JSON` | For releases only: a Google Play service account (the first release of a new app has to be created in the Play Console by hand) |
 
 Nothing is written to a file in the repository, and the workflow removes the App Store Connect key when it ends.
 

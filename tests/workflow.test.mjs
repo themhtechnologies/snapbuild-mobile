@@ -1,0 +1,35 @@
+// The three modes of the build workflow: what each one signs, keeps and uploads. Read as text; ci.yml runs it for real.
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const workflow = readFileSync(join(ROOT, ".github", "workflows", "build.yml"), "utf8");
+/** The step that starts at this line, up to the next step. */
+const step = (start) => {
+  const at = workflow.indexOf(start);
+  assert.ok(at >= 0, start);
+  const end = workflow.indexOf("\n      - ", at + start.length);
+  return workflow.slice(at, end < 0 ? undefined : end);
+};
+
+test("the workflow takes build, preview and release, and nothing else", () => {
+  assert.match(workflow, /case "\$MODE" in build\|preview\|release\)/);
+});
+
+test("preview and release are signed; build is not", () => {
+  assert.equal(workflow.match(/\[ "\$MODE" = "build" \] \|\| FLAG="--release"/g)?.length, 2);
+  assert.match(step("- name: Put the signing key in place"), /if: inputs\.mode != 'build'/);
+  assert.match(step("- name: Archive, sign and upload to TestFlight"), /if: inputs\.mode != 'build'/);
+});
+
+test("an Android preview is a signed APK kept on the run, never sent to Google Play", () => {
+  assert.match(step("- name: Build (signed APK"), /if \[ "\$MODE" = "preview" \]; then TASK=assembleRelease; fi/);
+  const keep = step("- name: Keep the preview app on this run");
+  assert.match(keep, /if: inputs\.mode == 'preview'/);
+  assert.match(keep, /path: \S+\/apk\/release\/app-release\.apk\n/);
+  assert.match(keep, /retention-days: 7/);
+  assert.match(step("- name: Upload to the Google Play internal track"), /if: inputs\.mode == 'release' &&/);
+});

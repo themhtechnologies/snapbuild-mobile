@@ -1,4 +1,5 @@
-# This repository's own checks. Manual, on pull requests, and on pushes to claude/* branches. Nothing here signs or uploads anything.
+# This repository's own checks. Manual, on pull requests, and on pushes to claude/* branches. Nothing here uploads to a store, and
+# the only signing is with a key made for the run and thrown away.
 name: ci
 
 on:
@@ -33,6 +34,37 @@ jobs:
       platform: android
       mode: build
       tools-ref: ${{ github.sha }}
+
+  # A key that lives only as long as this run, to try the signed Android build without anyone's real one.
+  throwaway-key:
+    runs-on: ubuntu-latest
+    outputs:
+      keystore: ${{ steps.key.outputs.keystore }}
+    steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - id: key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.p12" -storetype PKCS12 -storepass ci-throwaway -keypass ci-throwaway \
+            -alias upload -keyalg RSA -keysize 2048 -validity 2 -dname "CN=ci throwaway"
+          echo "keystore=$(base64 -w0 "$RUNNER_TEMP/ci.p12")" >> "$GITHUB_OUTPUT"
+
+  android-preview:
+    needs: throwaway-key
+    uses: ./.github/workflows/build.yml
+    permissions: { contents: read, id-token: write }
+    with:
+      config: fixtures/example.mobile.json
+      platform: android
+      mode: preview
+      tools-ref: ${{ github.sha }}
+    secrets:
+      ANDROID_KEYSTORE_B64: ${{ needs.throwaway-key.outputs.keystore }}
+      ANDROID_KEYSTORE_PASSWORD: ci-throwaway
+      ANDROID_KEY_ALIAS: upload
+      ANDROID_KEY_PASSWORD: ci-throwaway
 
   ios-build:
     uses: ./.github/workflows/build.yml

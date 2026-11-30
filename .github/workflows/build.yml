@@ -7,7 +7,10 @@
 #       with: { platform: both, mode: release, tools-ref: <the same tag or commit> }
 #       secrets: inherit
 #
-# It reads mobile.json from the calling repository and the generator and plugin from this one (tools-ref). Pin both to the same
+# mode preview: signed, to try on a phone before release (Android: an APK kept on the run for 7 days; iOS: TestFlight).
+# mode release: signed and uploaded to TestFlight and the Google Play internal track. mode build: compile only.
+#
+# It reads the settings file (config) from the calling repository and the generator and plugin from this one (tools-ref). Pin both to the same
 # tag or full commit: this runs with your signing keys, so read what you pin.
 #
 # Before building, the check job asks SnapBuild whether the account's plan includes phone apps (see LICENSE). It sends GitHub's
@@ -20,7 +23,7 @@ on:
   workflow_call:
     inputs:
       config:
-        description: Path to mobile.json in the calling repository
+        description: Path to the settings file (mobile.json) in the calling repository
         type: string
         default: mobile.json
       platform:
@@ -28,7 +31,7 @@ on:
         type: string
         default: both
       mode:
-        description: build (compile only, nothing signed or uploaded) or release (sign and upload to TestFlight and the Play internal track)
+        description: build (compile only, nothing signed or uploaded), preview (signed to try on a phone, Android APK on the run and iOS to TestFlight) or release (sign and upload to TestFlight and the Play internal track)
         type: string
         default: build
       service:
@@ -76,7 +79,7 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           case "$PLATFORM" in ios|android|both) ;; *) echo "platform must be ios, android or both"; exit 1;; esac
-          case "$MODE" in build|release) ;; *) echo "mode must be build or release"; exit 1;; esac
+          case "$MODE" in build|preview|release) ;; *) echo "mode must be build, preview or release"; exit 1;; esac
 
       # Skipped only for this repository's own checks (ci.yml builds the fixtures).
       - name: Check the SnapBuild plan
@@ -142,32 +145,45 @@ jobs:
       - name: Generate the Android project
         run: |
           FLAG=""
-          [ "$MODE" = "release" ] && FLAG="--release"
+          [ "$MODE" = "build" ] || FLAG="--release"
           node tools/scripts/generate.mjs --config "app/$CONFIG" --platform android --out work-android $FLAG
       - name: Build (debug, unsigned)
         if: inputs.mode == 'build'
         working-directory: work-android/android
         run: ./gradlew --no-daemon assembleDebug
       - name: Put the signing key in place
-        if: inputs.mode == 'release'
+        if: inputs.mode != 'build'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           [ -n "$KEYSTORE_B64" ] || { echo "ANDROID_KEYSTORE_B64 is not set"; exit 1; }
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-      - name: Build (release bundle)
-        if: inputs.mode == 'release'
+      - name: Build (signed APK to install, or the release bundle for Google Play)
+        if: inputs.mode != 'build'
         working-directory: work-android/android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon bundleRelease
+        run: |
+          TASK=bundleRelease
+          if [ "$MODE" = "preview" ]; then TASK=assembleRelease; fi
+          ./gradlew --no-daemon "$TASK"
       - name: Read the package name
         if: inputs.mode == 'release'
         run: echo "PACKAGE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).android.package)' "app/$CONFIG")" >> "$GITHUB_ENV"
+      # The signed name only: an unsigned APK (app-release-unsigned.apk) cannot be installed, so it fails here instead.
+      - name: Keep the preview app on this run
+        if: inputs.mode == 'preview'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-preview
+          path: work-android/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.mode != 'preview'
         with:
           name: android-${{ inputs.mode }}
           path: |
@@ -209,15 +225,16 @@ jobs:
       - name: Generate the iOS project
         run: |
           FLAG=""
-          [ "$MODE" = "release" ] && FLAG="--release"
+          [ "$MODE" = "build" ] || FLAG="--release"
           node tools/scripts/generate.mjs --config "app/$CONFIG" --platform ios --out work-ios $FLAG
       - name: Build for the Simulator (unsigned)
         if: inputs.mode == 'build'
         run: |
           xcodebuild -project work-ios/ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tail -30
+      # A preview too: an iPhone only installs it through TestFlight.
       - name: Archive, sign and upload to TestFlight
-        if: inputs.mode == 'release'
+        if: inputs.mode != 'build'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
