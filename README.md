@@ -48,6 +48,9 @@ jobs:
 | `release` | A signed bundle, uploaded to the Google Play internal track when the service account is there | Signed and uploaded to TestFlight |
 | `build` | An unsigned debug APK | A Simulator build |
 
+When the Android app cannot reach its address (no connection, for example), it shows its own page with a Try again button. The
+iOS app does not have this page yet.
+
 To get the Android preview, use the Download app button on your SnapBuild account page, or open the run on GitHub (signed in) and
 take the `.apk` under Artifacts.
 
@@ -56,12 +59,20 @@ preview, so it installs beside the released one.
 
 ### What a pinned commit fixes
 
-Fixed by the commit: this workflow and the generator, every outside GitHub Action (each by full commit), and every npm library the
-shell installs (committed lockfiles with checksums, installed with `npm ci` and no install scripts). Capacitor's template then
-names the Gradle version and the Swift package version.
+Fixed by the commit: this workflow and the generator, every outside GitHub Action (each by full commit), every npm library the
+shell installs (committed lockfiles with checksums, installed with `npm ci` and no install scripts), and, for Android, Gradle itself
+and every Maven library it downloads (checksums in `scripts/lib.mjs` and `shell/android/verification-metadata.xml`; a file that
+differs stops the build).
 
-Not fixed: GitHub's runner images (operating system, Xcode, Android SDK), the latest Node 22 and Java 21 releases, and the Gradle
-and Maven downloads, which are asked for by version number with no checksum kept here.
+Not fixed: GitHub's runner images (operating system, Xcode, Android SDK), the latest Node 22 and Java 21 releases, and, for iOS,
+the Swift packages, which Capacitor's template asks for by version number with no checksum kept here.
+
+### Android library downloads
+
+- Google's copy of Maven Central is asked first, because Maven Central limits how often GitHub's runners may ask. If a download
+  fails, the build runs once more without the copy. The checksums are the same wherever a file comes from.
+- A preview keeps the downloaded libraries in your repository's Actions cache, so the next preview downloads little. A release
+  downloads everything again, and Gradle itself is never cached.
 
 ### The plan check
 
@@ -92,6 +103,7 @@ Without them the phone cannot hand the sign-in back to the app.
 |---|---|
 | `scripts/generate.mjs`, `scripts/lib.mjs`, `scripts/apk-name.mjs` | `mobile.json` to a Capacitor project for one platform, with the patches (iOS 17.4, ids, version, associated domains, App Link, signing from the environment) |
 | `shell/base/`, `shell/icons/` | The libraries a generated project installs, with their lockfiles (`icons` adds the icon maker, used when `mobile.json` names an icon) |
+| `shell/android/`, `scripts/gradle.sh`, `scripts/update-checksums.sh`, `scripts/add-aapt2.mjs` | The checksums of the Android libraries, the second place to download them from, and the scripts that use and renew them |
 | `plugins/native-auth/` | The Capacitor plugin: Swift (`ASWebAuthenticationSession`, https callback) and Java (Custom Tabs, App Links) |
 | `.github/workflows/build.yml` | The reusable workflow |
 | `.github/workflows/ci.yml`, `ci/` | This repository's own checks, including the Simulator smoke test |
@@ -102,6 +114,10 @@ Without them the phone cannot hand the sign-in back to the app.
 Copy `shell/<base or icons>/package.json` and `plugins/native-auth` (as `plugins/native-auth`) into an empty folder, change the
 version there, run `npm install --package-lock-only`, and copy `package.json` and `package-lock.json` back. Do both folders for a
 Capacitor change, and the same after changing the plugin's `package.json`. Then `npm test` and `npm run test:integration`.
+
+Android downloads are checked by checksum, so after that, or any other change of library or Capacitor version, run
+`bash scripts/update-checksums.sh` (Java 21, the Android SDK, the network), read the difference in
+`shell/android/verification-metadata.xml`, and commit it. A new Gradle version also needs its checksum in `scripts/lib.mjs`.
 
 ## How the sign-in works, briefly
 

@@ -38,6 +38,9 @@ test("android: the real template is patched, and the plugin is part of the proje
   assert.match(gradle, /signingConfig signingConfigs\.release/);
   assert.match(readFileSync(join(out, "android/capacitor.settings.gradle"), "utf8"), /snapbuild/i);
   assert.ok(existsSync(join(out, "android/app/src/main/assets/capacitor.config.json")));
+  assert.match(readFileSync(join(out, "android/app/src/main/assets/public/offline.html"), "utf8"), /href="https:\/\/app-notes\.acme\.workers\.dev\/">Try again/);
+  assert.match(readFileSync(join(out, "android/gradle/wrapper/gradle-wrapper.properties"), "utf8"), /^distributionSha256Sum=[0-9a-f]{64}$/m);
+  assert.ok(existsSync(join(out, "android/gradle/verification-metadata.xml")));
   const cfg = JSON.parse(readFileSync(join(out, "android/app/src/main/assets/capacitor.config.json"), "utf8"));
   assert.equal(cfg.server.url, "https://app-notes.acme.workers.dev");
   assert.ok(cfg.plugins === undefined || !cfg.plugins.NativeAuth?.callbackScheme, "no dev scheme in a real config");

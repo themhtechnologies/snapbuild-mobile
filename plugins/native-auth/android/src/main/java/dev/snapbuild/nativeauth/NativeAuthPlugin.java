@@ -35,6 +35,12 @@ public class NativeAuthPlugin extends Plugin {
     private volatile String returnTo = "/";
     private volatile PluginCall pending;
 
+    // Runs before the web view loads anything, so the first page is covered too.
+    @Override
+    public void load() {
+        bridge.setWebViewClient(new OfflinePageClient(bridge));
+    }
+
     // The app's sign-in page is where a signed-out visit ends up (the server redirects to /auth/login). Catch it, and sign in natively.
     @Override
     public Boolean shouldOverrideLoad(Uri url) {

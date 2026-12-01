@@ -17,7 +17,7 @@ trap 'kill $SERVER 2>/dev/null || true' EXIT
 sleep 1
 
 node scripts/generate.mjs --config fixtures/android-smoke.mobile.json --platform android --out "$OUT" --insecure-http
-(cd "$OUT/android" && ./gradlew --no-daemon assembleDebug)
+(cd "$OUT/android" && bash ../../scripts/gradle.sh assembleDebug)
 APK="$(find "$OUT/android/app/build/outputs/apk/debug" -name '*.apk' | head -1)"
 [ -n "$APK" ] || { echo "no apk built"; exit 1; }
 

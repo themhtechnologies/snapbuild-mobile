@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { apkName, capacitorConfig, iosEntitlements, offlinePage, patchAndroidManifest, patchAppGradle, patchInfoPlist, patchPbxproj, safeReturn, validate } from "../scripts/lib.mjs";
+import { apkName, capacitorConfig, iosEntitlements, offlinePage, patchAndroidManifest, patchAppGradle, patchInfoPlist, patchPbxproj, safeReturn, validate, patchGradleWrapper } from "../scripts/lib.mjs";
 
 const good = { name: "Acme Notes", url: "https://app-notes.acme.workers.dev", ios: { bundle_id: "com.acme.notes", team_id: "ABCDE12345" }, android: { package: "com.acme.notes" }, version: "1.2.3", build: 7, color: "#112233" };
 
@@ -141,9 +141,22 @@ test("safeReturn: a path on this app, never another address", () => {
   for (const bad of [undefined, null, "", "notes", "//evil.example", "https://evil.example", "/a b", "/a\tb", "/a\\b", "/\u0000"]) assert.equal(safeReturn(bad), "/", String(bad));
 });
 
-test("offlinePage: names the app and escapes it", () => {
-  assert.match(offlinePage("Acme Notes"), /<h1>Acme Notes<\/h1>/);
-  assert.doesNotMatch(offlinePage("a&b"), /a&b/);
+test("offlinePage: names the app, escapes it, and Try again goes to the app's address", () => {
+  const page = offlinePage("Acme Notes", "https://app-notes.acme.workers.dev");
+  assert.match(page, /<h1>Acme Notes<\/h1>/);
+  assert.match(page, /<a href="https:\/\/app-notes\.acme\.workers\.dev\/">Try again<\/a>/);
+  assert.match(page, /prefers-color-scheme:dark/);
+  assert.doesNotMatch(page, /<script/);
+  assert.doesNotMatch(offlinePage("a&b", "https://x.example"), /a&b/);
+});
+
+test("patchGradleWrapper: Gradle is checked against its checksum, and a different Gradle stops", () => {
+  const props = "distributionBase=GRADLE_USER_HOME\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-all.zip\nzipStorePath=wrapper/dists\n";
+  const out = patchGradleWrapper(props);
+  assert.match(out, /\nzipStorePath=wrapper\/dists\ndistributionSha256Sum=[0-9a-f]{64}\n$/);
+  assert.equal(patchGradleWrapper(out), out);
+  assert.throws(() => patchGradleWrapper(props.replace("8.14.3", "9.0.0")), /expected gradle-8\.14\.3-all\.zip, found gradle-9\.0\.0-all\.zip/);
+  assert.throws(() => patchGradleWrapper("zipStorePath=x\n"), /no distributionUrl/);
 });
 
 test("apkName: the preview file is named after the app, with nothing a shell or a file system would read into it", () => {

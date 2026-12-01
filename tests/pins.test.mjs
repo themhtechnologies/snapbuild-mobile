@@ -42,3 +42,11 @@ test("the generator installs only from the lockfile", () => {
   assert.doesNotMatch(src, /"install"/);
   for (const [call] of src.matchAll(/run\("npx", \[[^\]]*\]/g)) assert.match(call, /\["--no", "--", /, call);
 });
+
+test("shell/android: every file an Android build downloads has a checksum, for GitHub's Linux as well", () => {
+  const list = read("shell", "android", "verification-metadata.xml");
+  assert.match(list, /<verify-metadata>true<\/verify-metadata>/);
+  assert.doesNotMatch(list, /<trusted-artifacts>|<ignored-keys>/);
+  for (const os of ["linux", "osx"]) assert.match(list, new RegExp(`<artifact name="aapt2-[0-9.-]+-${os}\\.jar">\\s*<sha256 value="[0-9a-f]{64}"`), os);
+  for (const [, component] of list.matchAll(/<artifact [^>]*>([\s\S]*?)<\/artifact>/g)) assert.match(component, /<sha256 value="[0-9a-f]{64}"/);
+});

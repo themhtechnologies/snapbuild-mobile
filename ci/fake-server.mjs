@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A stand-in for an app, for the simulator smoke test only: serves one page whose script checks that the native sign-in
 // plugin is registered in the web view, then navigates to /auth/login like a signed-out visit would. Every request is
-// logged to stdout as "REQ <method> <path>" so the test can see what the app did.
+// logged to stdout as "REQ <method> <path>" so the test can see what the app did. The page answers 401, as an app's
+// signed-out page does: the shell must show it, not its own "cannot be reached" page.
 import { createServer } from "node:http";
 
 const port = Number(process.argv[2] ?? 8787);
@@ -25,6 +26,6 @@ window.addEventListener('load', async () => {
 createServer((req, res) => {
   console.log(`REQ ${req.method} ${req.url}`);
   if (req.url.startsWith("/ping")) return void res.writeHead(204).end();
-  if (req.url === "/" || req.url.startsWith("/?")) return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
+  if (req.url === "/" || req.url.startsWith("/?")) return void res.writeHead(401, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
   res.writeHead(404, { "content-type": "text/plain" }).end("not found");
 }).listen(port, "127.0.0.1", () => console.log(`LISTEN ${port}`));

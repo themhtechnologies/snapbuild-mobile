@@ -77,12 +77,16 @@ export function capacitorConfig(v, { devScheme } = {}) {
 
 const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** What the page shows when the app cannot reach its address. */
-export const offlinePage = (name) => `<!doctype html>
+/** What the app shows when it cannot reach its address (Android: plugins/native-auth OfflinePageClient). `origin` is
+ * where Try again goes. */
+export const offlinePage = (name, origin) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${xml(name)}</title>
-<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}</style></head>
-<body><main><h1>${xml(name)}</h1><p>It cannot reach the internet right now. Check your connection, then open the app again.</p></main></body></html>
+<style>:root{color-scheme:light dark;--bg:#fff;--text:#151613;--button:#151613;--on-button:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1011;--text:#ecece6;--button:#ecece6;--on-button:#16170f}}
+*{box-sizing:border-box}body{font:17px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text);display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}
+a{display:inline-block;min-height:44px;padding:10px 24px;border-radius:8px;background:var(--button);color:var(--on-button);text-decoration:none;font-weight:600}</style></head>
+<body><main><h1>${xml(name)}</h1><p>The app cannot be reached right now. Check your internet connection, then try again.</p><p><a href="${xml(origin)}/">Try again</a></p></main></body></html>
 `;
 
 /** Both Xcode configurations of the App target carry these; the project is the one Capacitor generates. */
@@ -148,6 +152,17 @@ export function patchAppGradle(text, { version, build, release }) {
     if (!t.includes("signingConfig signingConfigs.release")) throw new Error("app/build.gradle: release build type not found");
   }
   return t;
+}
+
+/** Gradle itself, as Capacitor's template asks for it, and the checksum Gradle publishes for that file
+ * (https://services.gradle.org/distributions/<file>.sha256). The wrapper refuses a download that differs. */
+export const GRADLE = { file: "gradle-8.14.3-all.zip", sha256: "ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c" };
+
+export function patchGradleWrapper(text) {
+  const url = /^distributionUrl=.*\/([^/\r\n]+)$/m.exec(text);
+  if (url?.[1] !== GRADLE.file) throw new Error(`gradle-wrapper.properties: expected ${GRADLE.file}, found ${url?.[1] ?? "no distributionUrl"}; update GRADLE in scripts/lib.mjs`);
+  const rest = text.replace(/^distributionSha256Sum=.*\r?\n?/gm, "").replace(/\n*$/, "\n");
+  return `${rest}distributionSha256Sum=${GRADLE.sha256}\n`;
 }
 
 /** The return target after sign-in: this app's own path only. */

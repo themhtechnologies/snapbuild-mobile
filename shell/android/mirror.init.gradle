@@ -1,0 +1,20 @@
+// Asks Google's copy of Maven Central first (Maven Central itself limits how often GitHub's runners may ask, and builds
+// have failed on that). Every build file keeps its own repositories after this one, so a library the copy does not have
+// still comes from where it did before. Every download is checked against gradle/verification-metadata.xml wherever it
+// came from. Used by scripts/gradle.sh.
+def central = "https://maven-central.storage-download.googleapis.com/maven2/"
+def addCentralCopy = { repositories ->
+    repositories.maven {
+        name = "CentralCopy"
+        url = central
+        // Android's own libraries are published at google() only: do not ask the copy for them.
+        content {
+            excludeGroupByRegex "androidx\\..*"
+            excludeGroupByRegex "com\\.android(\\..*)?"
+        }
+    }
+}
+allprojects {
+    addCentralCopy(buildscript.repositories)
+    addCentralCopy(repositories)
+}

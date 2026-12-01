@@ -38,3 +38,21 @@ test("an Android preview is a signed APK kept on the run, never sent to Google P
   assert.match(keep, /retention-days: 90/);
   assert.match(step("- name: Upload to the Google Play internal track"), /if: inputs\.mode == 'release' &&/);
 });
+
+test("Gradle runs through scripts/gradle.sh, which checks every download and has a second place to download from", () => {
+  assert.equal(workflow.match(/bash "\$GITHUB_WORKSPACE\/tools\/scripts\/gradle\.sh" /g)?.length, 2);
+  assert.doesNotMatch(workflow, /\.\/gradlew/);
+  const sh = readFileSync(join(ROOT, "scripts", "gradle.sh"), "utf8");
+  assert.match(sh, /--init-script "\$HERE\/\.\.\/shell\/android\/mirror\.init\.gradle"/);
+  // a file that does not match its checksum is never retried elsewhere
+  assert.ok(sh.indexOf("Dependency verification failed") < sh.lastIndexOf("./gradlew --no-daemon"));
+});
+
+test("only a preview uses the library cache: a release downloads everything, and Gradle is never cached", () => {
+  const cache = step("- name: Keep the downloaded libraries for the next preview");
+  assert.match(cache, /if: inputs\.mode == 'preview'/);
+  assert.match(cache, /~\/\.gradle\/caches\/modules-2\n/);
+  assert.doesNotMatch(cache, /wrapper|restore-keys/);
+  assert.match(cache, /key: .*hashFiles\('tools\/shell\/android\/verification-metadata\.xml'\)/);
+  assert.equal(workflow.match(/actions\/cache/g)?.length, 1);
+});

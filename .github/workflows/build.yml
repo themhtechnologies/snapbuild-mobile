@@ -148,10 +148,21 @@ jobs:
           FLAG=""
           [ "$MODE" = "build" ] || FLAG="--release"
           node tools/scripts/generate.mjs --config "app/$CONFIG" --platform android --out work-android $FLAG
+      # A preview's libraries are kept in your repository's Actions cache for the next one, and checked against the same
+      # checksums when they are used. A release downloads everything again. Gradle itself is never cached.
+      - name: Keep the downloaded libraries for the next preview
+        if: inputs.mode == 'preview'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: snapbuild-libraries-${{ runner.os }}-${{ hashFiles('tools/shell/android/verification-metadata.xml') }}
       - name: Build (debug, unsigned)
         if: inputs.mode == 'build'
         working-directory: work-android/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: bash "$GITHUB_WORKSPACE/tools/scripts/gradle.sh" assembleDebug
       - name: Put the signing key in place
         if: inputs.mode != 'build'
         env:
@@ -170,7 +181,7 @@ jobs:
         run: |
           TASK=bundleRelease
           if [ "$MODE" = "preview" ]; then TASK=assembleRelease; fi
-          ./gradlew --no-daemon "$TASK"
+          bash "$GITHUB_WORKSPACE/tools/scripts/gradle.sh" "$TASK"
       - name: Read the package name
         if: inputs.mode == 'release'
         run: echo "PACKAGE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).android.package)' "app/$CONFIG")" >> "$GITHUB_ENV"
