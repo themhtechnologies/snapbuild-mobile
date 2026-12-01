@@ -1,9 +1,13 @@
 package dev.snapbuild.nativeauth;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
+import android.view.Window;
 import android.webkit.CookieManager;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -39,6 +43,21 @@ public class NativeAuthPlugin extends Plugin {
     @Override
     public void load() {
         bridge.setWebViewClient(new OfflinePageClient(bridge));
+    }
+
+    // Capacitor 8.6.3 keeps the top and bottom bar style it chose at launch, so after the phone switched between light and
+    // dark with the app open, the icons stayed the old colour (faint on the new background). Posted, to run after
+    // Capacitor's own handler.
+    @Override
+    protected void handleOnConfigurationChanged(Configuration config) {
+        super.handleOnConfigurationChanged(config);
+        final boolean lightBars = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES;
+        final Window window = getActivity().getWindow();
+        window.getDecorView().post(() -> {
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+            bars.setAppearanceLightStatusBars(lightBars);
+            bars.setAppearanceLightNavigationBars(lightBars);
+        });
     }
 
     // The app's sign-in page is where a signed-out visit ends up (the server redirects to /auth/login). Catch it, and sign in natively.
