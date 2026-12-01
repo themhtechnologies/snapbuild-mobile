@@ -44,7 +44,7 @@ jobs:
 
 | `mode` | Android | iOS |
 |---|---|---|
-| `preview` | A signed, non-debuggable `.apk` named after the app, on the run unzipped and kept 30 days | Signed and uploaded to TestFlight |
+| `preview` | A signed, non-debuggable `.apk` named after the app, on the run unzipped and kept 90 days | Signed and uploaded to TestFlight |
 | `release` | A signed bundle, uploaded to the Google Play internal track when the service account is there | Signed and uploaded to TestFlight |
 | `build` | An unsigned debug APK | A Simulator build |
 

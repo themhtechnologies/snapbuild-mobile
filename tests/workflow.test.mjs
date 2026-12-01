@@ -35,6 +35,6 @@ test("an Android preview is a signed APK kept on the run, never sent to Google P
   assert.match(keep, /if: inputs\.mode == 'preview'/);
   assert.match(keep, /path: \$\{\{ steps\.preview\.outputs\.file \}\}\n/);
   assert.match(keep, /archive: false\n/);
-  assert.match(keep, /retention-days: 30/);
+  assert.match(keep, /retention-days: 90/);
   assert.match(step("- name: Upload to the Google Play internal track"), /if: inputs\.mode == 'release' &&/);
 });
