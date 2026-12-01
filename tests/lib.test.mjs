@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { capacitorConfig, iosEntitlements, offlinePage, patchAndroidManifest, patchAppGradle, patchInfoPlist, patchPbxproj, safeReturn, validate } from "../scripts/lib.mjs";
+import { apkName, capacitorConfig, iosEntitlements, offlinePage, patchAndroidManifest, patchAppGradle, patchInfoPlist, patchPbxproj, safeReturn, validate } from "../scripts/lib.mjs";
 
 const good = { name: "Acme Notes", url: "https://app-notes.acme.workers.dev", ios: { bundle_id: "com.acme.notes", team_id: "ABCDE12345" }, android: { package: "com.acme.notes" }, version: "1.2.3", build: 7, color: "#112233" };
 
@@ -144,4 +144,13 @@ test("safeReturn: a path on this app, never another address", () => {
 test("offlinePage: names the app and escapes it", () => {
   assert.match(offlinePage("Acme Notes"), /<h1>Acme Notes<\/h1>/);
   assert.doesNotMatch(offlinePage("a&b"), /a&b/);
+});
+
+test("apkName: the preview file is named after the app, with nothing a shell or a file system would read into it", () => {
+  assert.equal(apkName("Star Forge (preview)"), "Star-Forge-preview.apk");
+  assert.equal(apkName("Acme Notes"), "Acme-Notes.apk");
+  assert.equal(apkName("Café 星 2.0"), "Café-星-2.0.apk");
+  assert.equal(apkName("../../etc/$(rm -rf)\n`x`"), "etc-rm-rf-x.apk");
+  assert.equal(apkName("()"), "app.apk");
+  assert.equal(apkName(undefined), "app.apk");
 });

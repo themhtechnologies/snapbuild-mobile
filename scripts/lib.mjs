@@ -55,6 +55,15 @@ export function validate(cfg, platform, { release = false, insecure = false } = 
   };
 }
 
+/** The preview .apk's file name, from the app's name: letters and digits of any language, dot, dash and underscore. */
+export function apkName(name) {
+  const safe = String(name ?? "")
+    .replace(/[^\p{L}\p{M}\p{N}._-]+/gu, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+  return `${safe || "app"}.apk`;
+}
+
 /** capacitor.config.json: the app is its own web address (remote URL mode); www/ is only the page shown with no connection. */
 export function capacitorConfig(v, { devScheme } = {}) {
   return {

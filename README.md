@@ -44,9 +44,12 @@ jobs:
 
 | `mode` | Android | iOS |
 |---|---|---|
-| `preview` | A signed, non-debuggable APK on the run, kept 7 days (sign in to GitHub to download the zip) | Signed and uploaded to TestFlight |
+| `preview` | A signed, non-debuggable `.apk` named after the app, on the run unzipped and kept 30 days | Signed and uploaded to TestFlight |
 | `release` | A signed bundle, uploaded to the Google Play internal track when the service account is there | Signed and uploaded to TestFlight |
 | `build` | An unsigned debug APK | A Simulator build |
+
+To get the Android preview, use the Download app button on your SnapBuild account page, or open the run on GitHub (signed in) and
+take the `.apk` under Artifacts.
 
 A preview is a separate app on the phone: SnapBuild gives it its own ids (ending `.preview`), its own name and the address of the web
 preview, so it installs beside the released one.
@@ -87,7 +90,7 @@ Without them the phone cannot hand the sign-in back to the app.
 
 | Path | What |
 |---|---|
-| `scripts/generate.mjs`, `scripts/lib.mjs` | `mobile.json` to a Capacitor project for one platform, with the patches (iOS 17.4, ids, version, associated domains, App Link, signing from the environment) |
+| `scripts/generate.mjs`, `scripts/lib.mjs`, `scripts/apk-name.mjs` | `mobile.json` to a Capacitor project for one platform, with the patches (iOS 17.4, ids, version, associated domains, App Link, signing from the environment) |
 | `shell/base/`, `shell/icons/` | The libraries a generated project installs, with their lockfiles (`icons` adds the icon maker, used when `mobile.json` names an icon) |
 | `plugins/native-auth/` | The Capacitor plugin: Swift (`ASWebAuthenticationSession`, https callback) and Java (Custom Tabs, App Links) |
 | `.github/workflows/build.yml` | The reusable workflow |

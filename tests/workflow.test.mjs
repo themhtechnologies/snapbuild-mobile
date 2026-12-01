@@ -27,9 +27,14 @@ test("preview and release are signed; build is not", () => {
 
 test("an Android preview is a signed APK kept on the run, never sent to Google Play", () => {
   assert.match(step("- name: Build (signed APK"), /if \[ "\$MODE" = "preview" \]; then TASK=assembleRelease; fi/);
+  const name = step("- name: Name the preview app after the app");
+  assert.match(name, /if: inputs\.mode == 'preview'/);
+  assert.match(name, /node tools\/scripts\/apk-name\.mjs "app\/\$CONFIG"/);
+  assert.match(name, /mv \S+\/apk\/release\/app-release\.apk "\$RUNNER_TEMP\/\$NAME"/);
   const keep = step("- name: Keep the preview app on this run");
   assert.match(keep, /if: inputs\.mode == 'preview'/);
-  assert.match(keep, /path: \S+\/apk\/release\/app-release\.apk\n/);
-  assert.match(keep, /retention-days: 7/);
+  assert.match(keep, /path: \$\{\{ steps\.preview\.outputs\.file \}\}\n/);
+  assert.match(keep, /archive: false\n/);
+  assert.match(keep, /retention-days: 30/);
   assert.match(step("- name: Upload to the Google Play internal track"), /if: inputs\.mode == 'release' &&/);
 });

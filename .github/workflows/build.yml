@@ -7,7 +7,8 @@
 #       with: { platform: both, mode: release, tools-ref: <the same tag or commit> }
 #       secrets: inherit
 #
-# mode preview: signed, to try on a phone before release (Android: an APK kept on the run for 7 days; iOS: TestFlight).
+# mode preview: signed, to try on a phone before release (Android: an .apk named after the app, kept on the run unzipped
+# for 30 days; iOS: TestFlight).
 # mode release: signed and uploaded to TestFlight and the Google Play internal track. mode build: compile only.
 #
 # It reads the settings file (config) from the calling repository and the generator and plugin from this one (tools-ref). Pin both to the same
@@ -174,14 +175,22 @@ jobs:
         if: inputs.mode == 'release'
         run: echo "PACKAGE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).android.package)' "app/$CONFIG")" >> "$GITHUB_ENV"
       # The signed name only: an unsigned APK (app-release-unsigned.apk) cannot be installed, so it fails here instead.
+      - name: Name the preview app after the app
+        id: preview
+        if: inputs.mode == 'preview'
+        run: |
+          NAME="$(node tools/scripts/apk-name.mjs "app/$CONFIG")"
+          mv work-android/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$NAME"
+          echo "file=$RUNNER_TEMP/$NAME" >> "$GITHUB_OUTPUT"
+      # Unzipped, so what a phone downloads is the file it can open. The kept file takes the .apk's own name.
       - name: Keep the preview app on this run
         if: inputs.mode == 'preview'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-preview
-          path: work-android/android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ steps.preview.outputs.file }}
+          archive: false
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: inputs.mode != 'preview'
         with:
