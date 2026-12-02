@@ -9,7 +9,7 @@
 #
 # mode preview: signed, to try on a phone before release (Android: an .apk named after the app, kept on the run unzipped
 # for 90 days; iOS: TestFlight).
-# mode bundle (Android only): the signed release bundle (.aab), kept on the run for 7 days and uploaded nowhere. Google needs a
+# mode bundle (Android only): the signed release bundle (.aab), kept on the run for 90 days and uploaded nowhere. Google needs a
 # new app's first upload made by hand, and this is the file to upload; it also shows the release build works before any Play account.
 # mode release: signed and uploaded to TestFlight and the Google Play internal track. mode build: compile only.
 #
@@ -213,7 +213,7 @@ jobs:
             work-android/android/app/build/outputs/apk/debug/*.apk
             work-android/android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
       - name: Upload to the Google Play internal track
         if: inputs.mode == 'release' && env.HAS_PLAY == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
