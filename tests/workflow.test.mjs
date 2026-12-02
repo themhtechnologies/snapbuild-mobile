@@ -70,3 +70,14 @@ test("only a preview uses the library cache: a release downloads everything, and
   assert.match(cache, /key: .*hashFiles\('tools\/shell\/android\/verification-metadata\.xml'\)/);
   assert.equal(workflow.match(/actions\/cache/g)?.length, 1);
 });
+
+// A plain YAML value with ": " inside is a syntax error, and GitHub then rejects the whole workflow (the error says little).
+test("no description or name in the workflows has a colon and a space in an unquoted value", () => {
+  for (const file of ["build.yml", "ci.yml"]) {
+    const text = readFileSync(join(ROOT, ".github", "workflows", file), "utf8");
+    for (const [i, line] of text.split("\n").entries()) {
+      const m = /^\s*(?:- )?(description|name):\s+([^'"|>\[{&*!#\s].*)$/.exec(line);
+      if (m) assert.ok(!/: /.test(m[2]), `${file}:${i + 1} has ": " in an unquoted value: ${line.trim()}`);
+    }
+  }
+});

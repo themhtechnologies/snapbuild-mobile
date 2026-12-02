@@ -34,7 +34,7 @@ on:
         type: string
         default: both
       mode:
-        description: build (compile only, nothing signed or uploaded), preview (signed to try on a phone, Android APK on the run and iOS to TestFlight), bundle (Android only: the signed release bundle kept on the run, uploaded nowhere) or release (sign and upload to TestFlight and the Play internal track)
+        description: build (compile only, nothing signed or uploaded), preview (signed to try on a phone, Android APK on the run and iOS to TestFlight), bundle (Android only, the signed release bundle kept on the run, uploaded nowhere) or release (sign and upload to TestFlight and the Play internal track)
         type: string
         default: build
       service:
