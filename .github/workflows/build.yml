@@ -9,6 +9,8 @@
 #
 # mode preview: signed, to try on a phone before release (Android: an .apk named after the app, kept on the run unzipped
 # for 90 days; iOS: TestFlight).
+# mode bundle (Android only): the signed release bundle (.aab), kept on the run for 7 days and uploaded nowhere. Google needs a
+# new app's first upload made by hand, and this is the file to upload; it also shows the release build works before any Play account.
 # mode release: signed and uploaded to TestFlight and the Google Play internal track. mode build: compile only.
 #
 # It reads the settings file (config) from the calling repository and the generator and plugin from this one (tools-ref). Pin both to the same
@@ -32,7 +34,7 @@ on:
         type: string
         default: both
       mode:
-        description: build (compile only, nothing signed or uploaded), preview (signed to try on a phone, Android APK on the run and iOS to TestFlight) or release (sign and upload to TestFlight and the Play internal track)
+        description: build (compile only, nothing signed or uploaded), preview (signed to try on a phone, Android APK on the run and iOS to TestFlight), bundle (Android only: the signed release bundle kept on the run, uploaded nowhere) or release (sign and upload to TestFlight and the Play internal track)
         type: string
         default: build
       service:
@@ -80,7 +82,8 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           case "$PLATFORM" in ios|android|both) ;; *) echo "platform must be ios, android or both"; exit 1;; esac
-          case "$MODE" in build|preview|release) ;; *) echo "mode must be build, preview or release"; exit 1;; esac
+          case "$MODE" in build|preview|bundle|release) ;; *) echo "mode must be build, preview, bundle or release"; exit 1;; esac
+          if [ "$MODE" = "bundle" ] && [ "$PLATFORM" != "android" ]; then echo "mode bundle is for android only"; exit 1; fi
 
       # Skipped only for this repository's own checks (ci.yml builds the fixtures).
       - name: Check the SnapBuild plan

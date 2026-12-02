@@ -15,8 +15,22 @@ const step = (start) => {
   return workflow.slice(at, end < 0 ? undefined : end);
 };
 
-test("the workflow takes build, preview and release, and nothing else", () => {
-  assert.match(workflow, /case "\$MODE" in build\|preview\|release\)/);
+test("the workflow takes build, preview, bundle and release, and nothing else", () => {
+  assert.match(workflow, /case "\$MODE" in build\|preview\|bundle\|release\)/);
+});
+
+test("a bundle is the signed release bundle kept on the run for 7 days, for Android only, and sent nowhere", () => {
+  assert.match(workflow, /if \[ "\$MODE" = "bundle" \] && \[ "\$PLATFORM" != "android" \]; then .*exit 1; fi/);
+  // signed like a release (not the preview's APK), and kept like one
+  assert.match(step("- name: Build (signed APK"), /TASK=bundleRelease\n\s+if \[ "\$MODE" = "preview" \]/);
+  assert.match(step("- name: Put the signing key in place"), /if: inputs\.mode != 'build'/);
+  const keep = step("- uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02");
+  assert.match(keep, /if: inputs\.mode != 'preview'/);
+  assert.match(keep, /name: android-\$\{\{ inputs\.mode \}\}/);
+  assert.match(keep, /retention-days: 7/);
+  // uploaded nowhere: only a release reaches Google Play, and no iOS job runs for it
+  assert.match(step("- name: Upload to the Google Play internal track"), /if: inputs\.mode == 'release' &&/);
+  assert.doesNotMatch(step("- name: Archive, sign and upload to TestFlight"), /bundle/);
 });
 
 test("preview and release are signed; build is not", () => {
